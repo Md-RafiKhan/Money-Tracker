@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d4e89">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<script src="config.js"></script>
+<title>Money Cost Information</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a ledger. Sign-in splits into brand + form; the app is a sticky header over a single working column that becomes two columns on a PC. */
+:root{
+  --bg:#f1f4f7; --surface:#ffffff; --ink:#13202d; --muted:#5a6b7b; --line:#d8e0e8;
+  --accent:#1d4e89; --accent-ink:#ffffff; --earn:#0b7a4d; --earn-bg:#e3f4ec;
+  --spend:#b23a24; --spend-bg:#fbe9e5; --focus:#2f7de1;
+  --font-ui:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-num:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e151c; --surface:#16202a; --ink:#e6edf3; --muted:#94a3b3; --line:#27343f;
+  --accent:#6aa6e8; --accent-ink:#0b1722; --earn:#4cc38a; --earn-bg:#123a2b; --spend:#f08a73; --spend-bg:#3a1c16; --focus:#6aa6e8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e151c; --surface:#16202a; --ink:#e6edf3; --muted:#94a3b3; --line:#27343f;
+  --accent:#6aa6e8; --accent-ink:#0b1722; --earn:#4cc38a; --earn-bg:#123a2b; --spend:#f08a73; --spend-bg:#3a1c16; --focus:#6aa6e8; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:auto}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 32px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--surface);z-index:10}
+h1,h2,h3{margin:0;font-weight:600;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+
+/* buttons + fields */
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:9px 14px;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.icon{padding:9px 12px}
+.btn.danger{background:var(--spend);border-color:var(--spend);color:#fff}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+input{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:9px 10px;min-height:42px;width:100%;min-width:0;color:var(--ink)}
+.err{color:var(--spend);min-height:1.4em;margin:0;font-size:14px}
+.fine{color:var(--muted);font-size:13px;margin:0}
+
+/* sign in */
+.auth{max-width:980px;margin:0 auto;padding-block:clamp(16px,6vh,64px);display:grid;grid-template-columns:1fr 1fr;gap:0;
+  border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;margin-top:max(16px,4vh)}
+.brandpanel{background:var(--accent);color:var(--accent-ink);padding:32px;display:flex;flex-direction:column;gap:20px;justify-content:center}
+.brandpanel h1{font-size:26px;line-height:1.2}
+.brandpanel p{margin:0;opacity:.85;max-width:34ch}
+.sample{background:rgba(255,255,255,.12);border-radius:8px;padding:14px;font-size:14px}
+.sample .tag{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+.sample .row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.2)}
+.sample .row:first-of-type{border-top:0}
+.authform{padding:32px;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.authform h2{font-size:20px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:10px;cursor:pointer;color:var(--muted)}
+.seg button[aria-selected="true"]{background:var(--bg);color:var(--ink);font-weight:600}
+#authForm{display:flex;flex-direction:column;gap:12px}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--surface);border-bottom:1px solid var(--line);
+  margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+.top-in{max-width:1040px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:8px}
+.brand{font-weight:600;margin-right:auto}
+.tabs{display:flex;gap:4px}
+.tabs button{border:0;background:transparent;padding:8px 14px;border-radius:6px;cursor:pointer;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink);font-weight:600}
+.who{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:14px;min-width:0}
+#whoName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:14ch}
+
+/* main */
+.wrap{max-width:1040px;margin:0 auto;padding-top:20px;display:flex;flex-direction:column;gap:16px}
+.daybar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.daybar input{width:auto;min-width:0;flex:0 1 190px}
+.spacer{flex:1}
+.wrap h2{font-size:20px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tile .lbl{font-size:13px;color:var(--muted)}
+.tile b{font:600 clamp(18px,4.4vw,26px)/1.2 var(--font-num);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.earn{color:var(--earn)} .spend{color:var(--spend)}
+.forms,.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel h3{font-size:15px}
+.panel.e h3{color:var(--earn)} .panel.s h3{color:var(--spend)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);min-width:0}
+.list li:first-child{border-top:0}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;flex:none}
+.chip.e{background:var(--earn-bg);color:var(--earn)} .chip.s{background:var(--spend-bg);color:var(--spend)}
+.list .what{flex:1;min-width:0;overflow-wrap:anywhere}
+.list .amt{font-family:var(--font-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--muted);padding:8px 0;margin:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line)}
+th.r,td.r{text-align:right}
+.linkbtn{border:0;background:none;color:var(--accent);cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:3px}
+.bars{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.bars li{display:flex;flex-direction:column;gap:4px}
+.bars .t{display:flex;justify-content:space-between;gap:8px}
+.bars .t span:first-child{overflow-wrap:anywhere}
+.bar{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--spend)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:20;max-width:calc(100% - 32px)}
+
+@media (max-width:760px){
+  .auth{grid-template-columns:1fr}.brandpanel{display:none}
+  .forms,.cols{grid-template-columns:1fr}
+  .who{order:2;margin-left:auto}.tabs{order:3;width:100%}.tabs button{flex:1}
+}
+@media (max-width:420px){.tiles{gap:8px}.tile{padding:10px}.row2{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){.btn{transition:border-color .12s,background .12s}}
+</style>
+
+<main id="auth" class="auth" hidden>
+  <section class="brandpanel">
+    <h1>Money Cost Information</h1>
+    <p>Write down what you earn and what you spend, and see where the month went.</p>
+    <div class="sample" aria-label="Example day">
+      <div class="tag">Example day</div>
+      <div class="row"><span>Earned, shop sales</span><span class="num">৳2,500</span></div>
+      <div class="row"><span>Spent, rice and oil</span><span class="num">৳860</span></div>
+      <div class="row"><span>Spent, bus fare</span><span class="num">৳120</span></div>
+      <div class="row"><strong>Left today</strong><strong class="num">৳1,520</strong></div>
+    </div>
+  </section>
+  <section class="authform">
+    <h2 id="authTitle">Sign in</h2>
+    <div class="seg" role="tablist">
+      <button type="button" id="tabIn" role="tab" aria-selected="true">Sign in</button>
+      <button type="button" id="tabUp" role="tab" aria-selected="false">Create account</button>
+    </div>
+    <form id="authForm">
+      <label id="nameRow" hidden>Your name<input id="aName" type="text" autocomplete="name"></label>
+      <label>Email<input id="aEmail" type="email" required autocomplete="email"></label>
+      <label>Password<input id="aPass" type="password" required minlength="6" autocomplete="current-password"></label>
+      <p id="aErr" class="err" role="alert"></p>
+      <button class="btn primary" id="aSubmit" type="submit">Sign in</button>
+    </form>
+    <p class="fine" id="modeNote"></p>
+  </section>
+</main>
+
+<div id="app" hidden>
+  <header class="top"><div class="top-in">
+    <strong class="brand">Money Cost Information</strong>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="day" aria-selected="true">Day</button>
+      <button type="button" role="tab" data-tab="month" aria-selected="false">Month</button>
+    </nav>
+    <div class="who"><span id="whoName"></span><button type="button" id="logout" class="btn ghost">Sign out</button></div>
+  </div></header>
+
+  <main class="wrap">
+    <section id="vDay" class="wrap" style="padding-top:0">
+      <div class="daybar">
+        <button type="button" id="prevDay" class="btn icon" aria-label="Previous day">‹</button>
+        <input id="dayInput" type="date" aria-label="Choose a date">
+        <button type="button" id="nextDay" class="btn icon" aria-label="Next day">›</button>
+        <button type="button" id="goToday" class="btn">Today</button>
+      </div>
+      <h2 id="dayTitle"></h2>
+      <div class="tiles">
+        <div class="tile"><span class="lbl">Earned</span><b id="tEarn" class="earn"></b></div>
+        <div class="tile"><span class="lbl" id="tSpendLbl">Spent</span><b id="tSpend" class="spend"></b></div>
+        <div class="tile"><span class="lbl">Left</span><b id="tLeft"></b></div>
+      </div>
+      <div class="forms">
+        <form id="fEarn" class="panel e">
+          <h3>Add earning</h3>
+          <div class="row2">
+            <label>Amount (৳)<input id="eAmt" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+            <label>Date<input id="eDate" type="date" required></label>
+          </div>
+          <label>Earned from (optional)<input id="eNote" type="text" maxlength="80" placeholder="Shop sales, salary, tuition"></label>
+          <button class="btn primary" type="submit">Save earning</button>
+        </form>
+        <form id="fSpend" class="panel s">
+          <h3>Add expense</h3>
+          <div class="row2">
+            <label>Amount (৳)<input id="sAmt" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+            <label>Date<input id="sDate" type="date" required></label>
+          </div>
+          <label>Spent on<input id="sItem" type="text" maxlength="80" required placeholder="Rice, bus fare, phone bill"></label>
+          <button class="btn primary" type="submit">Save expense</button>
+        </form>
+      </div>
+      <div class="panel"><h3>Entries on this day</h3><ul id="dayList" class="list"></ul></div>
+    </section>
+
+    <section id="vMonth" class="wrap" style="padding-top:0" hidden>
+      <div class="daybar">
+        <button type="button" id="prevMonth" class="btn icon" aria-label="Previous month">‹</button>
+        <input id="monthInput" type="month" aria-label="Choose a month">
+        <button type="button" id="nextMonth" class="btn icon" aria-label="Next month">›</button>
+        <button type="button" id="thisMonth" class="btn">This month</button>
+        <span class="spacer"></span>
+        <button type="button" id="pdfBtn" class="btn primary">Download PDF</button>
+      </div>
+      <h2 id="monthTitle"></h2>
+      <div class="tiles">
+        <div class="tile"><span class="lbl">Total earned</span><b id="mEarn" class="earn"></b></div>
+        <div class="tile"><span class="lbl">Total spent</span><b id="mSpend" class="spend"></b></div>
+        <div class="tile"><span class="lbl">Saved</span><b id="mLeft"></b></div>
+      </div>
+      <div class="cols">
+        <div class="panel"><h3>Day by day</h3>
+          <div class="tablewrap"><table><thead><tr><th>Date</th><th class="r">Earned</th><th class="r">Spent</th><th class="r">Left</th></tr></thead><tbody id="dayTable"></tbody></table></div>
+        </div>
+        <div class="panel"><h3>Where the money went</h3><ul id="byItem" class="bars"></ul></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function(){
+"use strict";
+var CFG = window.APP_CONFIG || {};
+var $ = function(s){return document.querySelector(s)};
+var esc = function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var pad = function(n){return (n<10?'0':'')+n};
+var ymd = function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+var parse = function(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+(p[2]||1))};
+var today = function(){return ymd(new Date())};
+var fmt = function(n){return Number(n).toLocaleString('en-IN',{maximumFractionDigits:2})};
+var money = function(n){return '৳'+fmt(n)};
+var uid = function(){return Date.now().toString(36)+Math.random().toString(36).slice(2,9)};
+var longDate = function(s){return parse(s).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})};
+var monthName = function(m){return parse(m+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'})};
+
+/* storage that survives blocked localStorage */
+var mem = {};
+function lsGet(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return mem[k]||null}}
+function lsSet(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){mem[k]=v}}
+
+/* ---------- Local store: accounts and data stay on this device ---------- */
+var Local = {
+  mode:'local',
+  init:function(){var s=lsGet('mt.session');return Promise.resolve(s?{email:s.email,name:s.name}:null)},
+  hash:function(pw,salt){
+    var text = salt+pw;
+    if(window.crypto && crypto.subtle){
+      return crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)).then(function(b){
+        return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2)}).join('')});
+    }
+    return Promise.resolve(btoa(unescape(encodeURIComponent(text))));
+  },
+  start:function(email,name){lsSet('mt.session',{email:email,name:name});return {email:email,name:name}},
+  signUp:function(name,email,pw){
+    email=email.trim().toLowerCase();var users=lsGet('mt.users')||{};
+    if(users[email]) return Promise.reject(new Error('An account with this email already exists. Sign in instead.'));
+    var salt=uid();var self=this;
+    return this.hash(pw,salt).then(function(h){users[email]={name:name||email,salt:salt,hash:h};lsSet('mt.users',users);return self.start(email,name||email)});
+  },
+  signIn:function(email,pw){
+    email=email.trim().toLowerCase();var u=(lsGet('mt.users')||{})[email];var self=this;
+    if(!u) return Promise.reject(new Error('No account found for this email. Create an account first.'));
+    return this.hash(pw,u.salt).then(function(h){if(h!==u.hash)throw new Error('Wrong password. Try again.');return self.start(email,u.name)});
+  },
+  signOut:function(){lsSet('mt.session',null);return Promise.resolve()},
+  all:function(u){return Promise.resolve(lsGet('mt.data.'+u.email)||[])},
+  add:function(u,e){var a=lsGet('mt.data.'+u.email)||[];e.id=uid();a.push(e);lsSet('mt.data.'+u.email,a);return Promise.resolve(e)},
+  remove:function(u,id){var a=(lsGet('mt.data.'+u.email)||[]).filter(function(x){return x.id!==id});lsSet('mt.data.'+u.email,a);return Promise.resolve()}
+};
+
+/* ---------- Supabase store: accounts and data sync across devices ---------- */
+var sb=null;
+var Remote = {
+  mode:'supabase',
+  userOf:function(u){return {email:u.email,name:(u.user_metadata&&u.user_metadata.name)||u.email}},
+  init:function(){
+    var self=this;
+    return new Promise(function(res,rej){
+      if(window.supabase) return res();
+      var s=document.createElement('script');
+      s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+      s.onload=res;s.onerror=function(){rej(new Error('Could not load the sign-in service. Check your internet connection.'))};
+      document.head.appendChild(s);
+    }).then(function(){
+      sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);
+      return sb.auth.getSession();
+    }).then(function(r){return r.data.session?self.userOf(r.data.session.user):null});
+  },
+  signUp:function(name,email,pw){var self=this;
+    return sb.auth.signUp({email:email.trim(),password:pw,options:{data:{name:name}}}).then(function(r){
+      if(r.error)throw r.error;
+      if(!r.data.session)throw new Error('Account created. Open the confirmation email, then sign in.');
+      return self.userOf(r.data.user)})},
+  signIn:function(email,pw){var self=this;
+    return sb.auth.signInWithPassword({email:email.trim(),password:pw}).then(function(r){if(r.error)throw r.error;return self.userOf(r.data.user)})},
+  signOut:function(){return sb.auth.signOut()},
+  all:function(){return sb.from('entries').select('id,kind,amount,item,date').order('date',{ascending:true}).limit(20000).then(function(r){
+    if(r.error)throw r.error;return r.data.map(function(x){x.amount=Number(x.amount);return x})})},
+  add:function(u,e){return sb.from('entries').insert({kind:e.kind,amount:e.amount,item:e.item,date:e.date}).select().single().then(function(r){
+    if(r.error)throw r.error;r.data.amount=Number(r.data.amount);return r.data})},
+  remove:function(u,id){return sb.from('entries').delete().eq('id',id).then(function(r){if(r.error)throw r.error})}
+};
+
+var store = (CFG.supabaseUrl && CFG.supabaseKey) ? Remote : Local;
+var S = {user:null,entries:[],tab:'day',day:today(),month:today().slice(0,7),authMode:'in'};
+
+/* ---------- helpers ---------- */
+function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){t.hidden=true},3500)}
+function sum(list,kind){return list.filter(function(e){return e.kind===kind}).reduce(function(a,e){return a+e.amount},0)}
+function onDay(d){return S.entries.filter(function(e){return e.date===d})}
+function inMonth(m){return S.entries.filter(function(e){return e.date.slice(0,7)===m})}
+function shiftDay(s,n){var d=parse(s);d.setDate(d.getDate()+n);return ymd(d)}
+function shiftMonth(m,n){var d=parse(m+'-01');d.setMonth(d.getMonth()+n);return ymd(d).slice(0,7)}
+function leftHtml(v){var el=v<0?'spend':'earn';return '<span class="'+el+'">'+(v<0?'-':'')+money(Math.abs(v))+'</span>'}
+
+/* ---------- auth screen ---------- */
+function showAuth(){
+  $('#app').hidden=true;$('#auth').hidden=false;
+  $('#modeNote').textContent = store.mode==='local'
+    ? 'Accounts and records are saved on this device only. Connect Supabase to use the same account on every device.'
+    : 'Your records are saved to your account and are private to you.';
+}
+function setAuthMode(m){
+  S.authMode=m;var up=m==='up';
+  $('#tabIn').setAttribute('aria-selected',String(!up));$('#tabUp').setAttribute('aria-selected',String(up));
+  $('#nameRow').hidden=!up;$('#authTitle').textContent=up?'Create your account':'Sign in';
+  $('#aSubmit').textContent=up?'Create account':'Sign in';
+  $('#aPass').setAttribute('autocomplete',up?'new-password':'current-password');$('#aErr').textContent='';
+}
+$('#tabIn').onclick=function(){setAuthMode('in')};
+$('#tabUp').onclick=function(){setAuthMode('up')};
+$('#authForm').addEventListener('submit',function(ev){
+  ev.preventDefault();$('#aErr').textContent='';var btn=$('#aSubmit');btn.disabled=true;
+  var email=$('#aEmail').value,pw=$('#aPass').value,name=$('#aName').value.trim();
+  var p=S.authMode==='up'?store.signUp(name,email,pw):store.signIn(email,pw);
+  p.then(function(u){S.user=u;$('#authForm').reset();return enter()})
+   .catch(function(e){$('#aErr').textContent=(e&&e.message)||'Something went wrong. Try again.'})
+   .then(function(){btn.disabled=false});
+});
+$('#logout').onclick=function(){store.signOut().then(function(){S.user=null;S.entries=[];showAuth()})};
+
+function enter(){
+  return store.all(S.user).then(function(list){
+    S.entries=list;S.day=today();S.month=today().slice(0,7);
+    $('#auth').hidden=true;$('#app').hidden=false;
+    $('#whoName').textContent=S.user.name;setTab('day');
+  });
+}
+
+/* ---------- tabs ---------- */
+function setTab(t){
+  S.tab=t;
+  document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===t))});
+  $('#vDay').hidden=t!=='day';$('#vMonth').hidden=t!=='month';
+  if(t==='day')renderDay();else renderMonth();
+}
+document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setTab(b.dataset.tab)}});
+
+/* ---------- day view ---------- */
+function entryRow(e,withDate){
+  var isE=e.kind==='income';
+  var label=e.item||(isE?'Earning':'Expense');
+  return '<li><span class="chip '+(isE?'e':'s')+'">'+(isE?'Earned':'Spent')+'</span>'
+   +'<span class="what">'+esc(label)+(withDate?' <span class="fine">'+esc(e.date)+'</span>':'')+'</span>'
+   +'<span class="amt '+(isE?'earn':'spend')+'">'+(isE?'+':'-')+money(e.amount)+'</span>'
+   +'<button type="button" class="btn ghost" data-del="'+esc(e.id)+'" aria-label="Delete this entry">Delete</button></li>';
+}
+function renderDay(){
+  var d=S.day,list=onDay(d),isToday=d===today();
+  $('#dayInput').value=d;$('#eDate').value=d;$('#sDate').value=d;
+  $('#dayTitle').textContent=(isToday?'Today · ':'')+longDate(d);
+  var e=sum(list,'income'),s=sum(list,'expense');
+  $('#tEarn').textContent=money(e);$('#tSpend').textContent=money(s);
+  $('#tSpendLbl').textContent=isToday?'Spent today':'Spent';
+  $('#tLeft').innerHTML=leftHtml(e-s);
+  list=list.slice().reverse();
+  $('#dayList').innerHTML=list.length?list.map(function(x){return entryRow(x)}).join(''):'<li><p class="empty">Nothing written for this day yet. Add an earning or an expense above.</p></li>';
+}
+function goDay(d){if(!d)return;S.day=d;renderDay()}
+$('#dayInput').onchange=function(){goDay(this.value)};
+$('#prevDay').onclick=function(){goDay(shiftDay(S.day,-1))};
+$('#nextDay').onclick=function(){goDay(shiftDay(S.day,1))};
+$('#goToday').onclick=function(){goDay(today())};
+
+function save(kind,amt,item,date,form){
+  var a=Math.round(parseFloat(amt)*100)/100;
+  if(!(a>0)){toast('Enter an amount greater than zero.');return}
+  if(kind==='expense'&&!item.trim()){toast('Write what the money was spent on.');return}
+  if(!date){toast('Choose a date.');return}
+  store.add(S.user,{kind:kind,amount:a,item:item.trim(),date:date}).then(function(row){
+    S.entries.push(row);S.day=date;form.reset();renderDay();
+    toast(kind==='income'?'Earning saved.':'Expense saved.');
+  }).catch(function(e){toast('Could not save: '+((e&&e.message)||'try again'))});
+}
+$('#fEarn').addEventListener('submit',function(ev){ev.preventDefault();save('income',$('#eAmt').value,$('#eNote').value,$('#eDate').value,this)});
+$('#fSpend').addEventListener('submit',function(ev){ev.preventDefault();save('expense',$('#sAmt').value,$('#sItem').value,$('#sDate').value,this)});
+
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('[data-del]');if(!b)return;
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Sure?';b.classList.add('danger');b.classList.remove('ghost');
+    setTimeout(function(){if(b.isConnected){b.dataset.armed='';b.textContent='Delete';b.classList.remove('danger');b.classList.add('ghost')}},3000);return}
+  var id=b.dataset.del;
+  store.remove(S.user,id).then(function(){S.entries=S.entries.filter(function(x){return x.id!==id});S.tab==='day'?renderDay():renderMonth();toast('Entry deleted.')})
+   .catch(function(e){toast('Could not delete: '+((e&&e.message)||'try again'))});
+});
+
+/* ---------- month view ---------- */
+function monthData(m){
+  var list=inMonth(m),days={},items={};
+  list.forEach(function(e){
+    var d=days[e.date]||(days[e.date]={e:0,s:0});
+    if(e.kind==='income')d.e+=e.amount;else{d.s+=e.amount;var k=(e.item||'Other').trim().toLowerCase();
+      var it=items[k]||(items[k]={name:e.item||'Other',total:0});it.total+=e.amount}
+  });
+  var dayKeys=Object.keys(days).sort();
+  var itemList=Object.keys(items).map(function(k){return items[k]}).sort(function(a,b){return b.total-a.total});
+  return {list:list,days:days,dayKeys:dayKeys,items:itemList,earn:sum(list,'income'),spend:sum(list,'expense')};
+}
+function renderMonth(){
+  var m=S.month,D=monthData(m);
+  $('#monthInput').value=m;$('#monthTitle').textContent=monthName(m);
+  $('#mEarn').textContent=money(D.earn);$('#mSpend').textContent=money(D.spend);$('#mLeft').innerHTML=leftHtml(D.earn-D.spend);
+  $('#dayTable').innerHTML=D.dayKeys.length?D.dayKeys.map(function(k){var x=D.days[k];
+    return '<tr><td><button type="button" class="linkbtn" data-open="'+k+'">'+parse(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'</button></td>'
+    +'<td class="r num earn">'+(x.e?fmt(x.e):'')+'</td><td class="r num spend">'+(x.s?fmt(x.s):'')+'</td><td class="r num">'+fmt(x.e-x.s)+'</td></tr>'}).join('')
+    :'<tr><td colspan="4"><p class="empty">No entries in this month.</p></td></tr>';
+  var max=D.items.length?D.items[0].total:1;
+  $('#byItem').innerHTML=D.items.length?D.items.map(function(i){
+    return '<li><div class="t"><span>'+esc(i.name)+'</span><span class="num">'+money(i.total)+'</span></div><div class="bar"><i style="width:'+Math.max(2,i.total/max*100)+'%"></i></div></li>'}).join('')
+    :'<li><p class="empty">No expenses in this month.</p></li>';
+}
+function goMonth(m){if(!m)return;S.month=m;renderMonth()}
+$('#monthInput').onchange=function(){goMonth(this.value)};
+$('#prevMonth').onclick=function(){goMonth(shiftMonth(S.month,-1))};
+$('#nextMonth').onclick=function(){goMonth(shiftMonth(S.month,1))};
+$('#thisMonth').onclick=function(){goMonth(today().slice(0,7))};
+document.addEventListener('click',function(ev){
+  var b=ev.target.closest&&ev.target.closest('[data-open]');if(!b)return;S.day=b.dataset.open;setTab('day');window.scrollTo(0,0);
+});
+
+/* ---------- PDF ---------- */
+function pdfMoney(n){return 'Tk '+fmt(n)}
+$('#pdfBtn').onclick=function(){
+  if(!window.jspdf){toast('The PDF tool did not load. Check your internet connection and try again.');return}
+  try{
+    var m=S.month,D=monthData(m),doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+    var L=15,R=195,y=20;
+    function room(h){if(y+h>282){doc.addPage();y=20}}
+    function head(t){room(14);y+=4;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(t,L,y);y+=2;doc.setDrawColor(180);doc.line(L,y,R,y);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(10)}
+    doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Monthly report: '+monthName(m),L,y);y+=7;
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.setTextColor(90);
+    doc.text(S.user.name+' ('+S.user.email+')',L,y);y+=5;
+    doc.text('Created '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),L,y);doc.setTextColor(0);y+=4;
+    head('Summary');
+    [['Total earned',pdfMoney(D.earn)],['Total spent',pdfMoney(D.spend)],['Left',(D.earn-D.spend<0?'-':'')+pdfMoney(Math.abs(D.earn-D.spend))]].forEach(function(r){
+      doc.text(r[0],L,y);doc.text(r[1],R,y,{align:'right'});y+=6});
+    head('Spent on');
+    if(!D.items.length){doc.text('No expenses this month.',L,y);y+=6}
+    D.items.forEach(function(i){room(6);doc.text(i.name.slice(0,60),L,y);doc.text(pdfMoney(i.total),R,y,{align:'right'});y+=6});
+    head('Day by day');
+    room(8);doc.setFont('helvetica','bold');doc.text('Date',L,y);doc.text('Earned',110,y,{align:'right'});doc.text('Spent',150,y,{align:'right'});doc.text('Left',R,y,{align:'right'});doc.setFont('helvetica','normal');y+=6;
+    D.dayKeys.forEach(function(k){var x=D.days[k];room(6);
+      doc.text(parse(k).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}),L,y);
+      doc.text(fmt(x.e),110,y,{align:'right'});doc.text(fmt(x.s),150,y,{align:'right'});doc.text(fmt(x.e-x.s),R,y,{align:'right'});y+=6});
+    head('All entries');
+    D.list.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0}).forEach(function(e){room(6);
+      doc.text(e.date,L,y);doc.text(e.kind==='income'?'Earned':'Spent',42,y);
+      doc.text((e.item||(e.kind==='income'?'Earning':'Expense')).slice(0,55),65,y);
+      doc.text((e.kind==='income'?'+':'-')+fmt(e.amount),R,y,{align:'right'});y+=6});
+    var n=doc.getNumberOfPages();for(var p=1;p<=n;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(120);doc.text('Page '+p+' of '+n,R,291,{align:'right'})}
+    doc.save('money-report-'+m+'.pdf');toast('PDF saved: money-report-'+m+'.pdf');
+  }catch(e){toast('Could not make the PDF: '+((e&&e.message)||'try again'))}
+};
+
+/* ---------- start ---------- */
+store.init().then(function(u){S.user=u;if(u){return enter().catch(function(e){showAuth();$('#aErr').textContent=(e&&e.message)||''})}showAuth()})
+  .catch(function(e){showAuth();$('#aErr').textContent=(e&&e.message)||'Could not start.'});
+})();
+</script>
+
+<script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){navigator.serviceWorker.register('sw.js').catch(function(){})}</script>
+</body></html>
