@@ -16,3 +16,24 @@ create policy "read own entries"   on public.entries for select using (auth.uid(
 create policy "insert own entries" on public.entries for insert with check (auth.uid() = user_id);
 create policy "update own entries" on public.entries for update using (auth.uid() = user_id);
 create policy "delete own entries" on public.entries for delete using (auth.uid() = user_id);
+
+-- Lets signed-in users use the table (row-level security above still limits each person to their own rows).
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.entries to authenticated;
+
+-- Profile page (name, phone, shop, address, about, small photo)
+create table if not exists public.profiles (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  name       text not null default '',
+  phone      text not null default '',
+  work       text not null default '',
+  address    text not null default '',
+  about      text not null default '',
+  avatar     text,
+  updated_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+create policy "read own profile"   on public.profiles for select using (auth.uid() = user_id);
+create policy "insert own profile" on public.profiles for insert with check (auth.uid() = user_id);
+create policy "update own profile" on public.profiles for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update on public.profiles to authenticated;
