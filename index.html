@@ -116,6 +116,18 @@ th.r,td.r{text-align:right}
 .bar i{display:block;height:100%;background:var(--spend)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:20;max-width:calc(100% - 32px)}
 
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:600;font-size:14px;overflow:hidden;flex:none}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar.big{width:96px;height:96px;font-size:34px}
+.whobtn{display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:2px 8px 2px 2px;border-radius:99px;cursor:pointer;color:var(--ink);min-width:0}
+.whobtn:hover{background:var(--bg)}
+.profhead{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.profhead .btns{display:flex;gap:8px;flex-wrap:wrap}
+.pform{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pform .full{grid-column:1/-1}
+textarea{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:9px 10px;width:100%;min-width:0;color:var(--ink);font:inherit;resize:vertical}
+input[readonly]{color:var(--muted)}
+@media (max-width:760px){.pform{grid-template-columns:1fr}}
 @media (max-width:760px){
   .auth{grid-template-columns:1fr}.brandpanel{display:none}
   .forms,.cols{grid-template-columns:1fr}
@@ -161,7 +173,7 @@ th.r,td.r{text-align:right}
       <button type="button" role="tab" data-tab="day" aria-selected="true">Day</button>
       <button type="button" role="tab" data-tab="month" aria-selected="false">Month</button>
     </nav>
-    <div class="who"><span id="whoName"></span><button type="button" id="logout" class="btn ghost">Sign out</button></div>
+    <div class="who"><button type="button" id="whoBtn" class="whobtn" aria-label="Open my profile"><span class="avatar" id="hdrAvatar"></span><span id="whoName"></span></button><button type="button" id="logout" class="btn ghost">Sign out</button></div>
   </div></header>
 
   <main class="wrap">
@@ -223,6 +235,33 @@ th.r,td.r{text-align:right}
         <div class="panel"><h3>Where the money went</h3><ul id="byItem" class="bars"></ul></div>
       </div>
     </section>
+    <section id="vProfile" class="wrap" style="padding-top:0" hidden>
+      <h2>My profile</h2>
+      <div class="panel">
+        <div class="profhead">
+          <span class="avatar big" id="pAvatar"></span>
+          <div class="btns">
+            <button type="button" id="pPick" class="btn">Change photo</button>
+            <button type="button" id="pClear" class="btn ghost">Remove photo</button>
+          </div>
+          <input id="pFile" type="file" accept="image/*" hidden>
+        </div>
+        <p class="fine">Photos are cropped to a square and made small before saving. Press Save profile to keep the change.</p>
+      </div>
+      <form id="fProfile" class="panel">
+        <h3>Your information</h3>
+        <div class="pform">
+          <label>Full name<input id="pName" maxlength="60" required autocomplete="name"></label>
+          <label>Email<input id="pEmail" type="email" readonly></label>
+          <label>Phone<input id="pPhone" type="tel" maxlength="30" inputmode="tel" autocomplete="tel"></label>
+          <label>Work or shop name<input id="pWork" maxlength="60"></label>
+          <label class="full">Address<input id="pAddr" maxlength="120" autocomplete="street-address"></label>
+          <label class="full">About me<textarea id="pAbout" rows="3" maxlength="300"></textarea></label>
+        </div>
+        <p class="fine" id="pStats"></p>
+        <button class="btn primary" type="submit">Save profile</button>
+      </form>
+    </section>
   </main>
 </div>
 <div id="toast" class="toast" role="status" hidden></div>
@@ -274,6 +313,8 @@ var Local = {
     return this.hash(pw,u.salt).then(function(h){if(h!==u.hash)throw new Error('Wrong password. Try again.');return self.start(email,u.name)});
   },
   signOut:function(){lsSet('mt.session',null);return Promise.resolve()},
+  getProfile:function(u){return Promise.resolve(lsGet('mt.profile.'+u.email)||{})},
+  saveProfile:function(u,p){lsSet('mt.profile.'+u.email,p);var us=lsGet('mt.users')||{};if(us[u.email]){us[u.email].name=p.name;lsSet('mt.users',us)}lsSet('mt.session',{email:u.email,name:p.name});return Promise.resolve()},
   all:function(u){return Promise.resolve(lsGet('mt.data.'+u.email)||[])},
   add:function(u,e){var a=lsGet('mt.data.'+u.email)||[];e.id=uid();a.push(e);lsSet('mt.data.'+u.email,a);return Promise.resolve(e)},
   remove:function(u,id){var a=(lsGet('mt.data.'+u.email)||[]).filter(function(x){return x.id!==id});lsSet('mt.data.'+u.email,a);return Promise.resolve()}
@@ -283,7 +324,7 @@ var Local = {
 var sb=null;
 var Remote = {
   mode:'supabase',
-  userOf:function(u){return {email:u.email,name:(u.user_metadata&&u.user_metadata.name)||u.email}},
+  userOf:function(u){return {id:u.id,email:u.email,name:(u.user_metadata&&u.user_metadata.name)||u.email}},
   init:function(){
     var self=this;
     return new Promise(function(res,rej){
@@ -305,6 +346,8 @@ var Remote = {
   signIn:function(email,pw){var self=this;
     return sb.auth.signInWithPassword({email:email.trim(),password:pw}).then(function(r){if(r.error)throw r.error;return self.userOf(r.data.user)})},
   signOut:function(){return sb.auth.signOut()},
+  getProfile:function(){return sb.from('profiles').select('name,phone,work,address,about,avatar').maybeSingle().then(function(r){if(r.error)throw r.error;return r.data||{}})},
+  saveProfile:function(u,p){return sb.from('profiles').upsert({user_id:u.id,name:p.name,phone:p.phone,work:p.work,address:p.address,about:p.about,avatar:p.avatar||null,updated_at:new Date().toISOString()}).then(function(r){if(r.error)throw r.error})},
   all:function(){return sb.from('entries').select('id,kind,amount,item,date').order('date',{ascending:true}).limit(20000).then(function(r){
     if(r.error)throw r.error;return r.data.map(function(x){x.amount=Number(x.amount);return x})})},
   add:function(u,e){return sb.from('entries').insert({kind:e.kind,amount:e.amount,item:e.item,date:e.date}).select().single().then(function(r){
@@ -313,7 +356,7 @@ var Remote = {
 };
 
 var store = (CFG.supabaseUrl && CFG.supabaseKey) ? Remote : Local;
-var S = {user:null,entries:[],tab:'day',day:today(),month:today().slice(0,7),authMode:'in'};
+var S = {user:null,profile:{},draftAvatar:'',entries:[],tab:'day',day:today(),month:today().slice(0,7),authMode:'in'};
 
 /* ---------- helpers ---------- */
 function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){t.hidden=true},3500)}
@@ -351,10 +394,11 @@ $('#authForm').addEventListener('submit',function(ev){
 $('#logout').onclick=function(){store.signOut().then(function(){S.user=null;S.entries=[];showAuth()})};
 
 function enter(){
-  return store.all(S.user).then(function(list){
-    S.entries=list;S.day=today();S.month=today().slice(0,7);
+  return Promise.all([store.all(S.user),store.getProfile(S.user).catch(function(){return {}})]).then(function(r){
+    S.entries=r[0];S.profile=r[1]||{};S.day=today();S.month=today().slice(0,7);
+    if(S.profile.name)S.user.name=S.profile.name;
     $('#auth').hidden=true;$('#app').hidden=false;
-    $('#whoName').textContent=S.user.name;setTab('day');
+    renderHeader();setTab('day');
   });
 }
 
@@ -362,8 +406,8 @@ function enter(){
 function setTab(t){
   S.tab=t;
   document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===t))});
-  $('#vDay').hidden=t!=='day';$('#vMonth').hidden=t!=='month';
-  if(t==='day')renderDay();else renderMonth();
+  $('#vDay').hidden=t!=='day';$('#vMonth').hidden=t!=='month';$('#vProfile').hidden=t!=='profile';
+  if(t==='day')renderDay();else if(t==='month')renderMonth();else renderProfile();
 }
 document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setTab(b.dataset.tab)}});
 
@@ -447,6 +491,52 @@ $('#nextMonth').onclick=function(){goMonth(shiftMonth(S.month,1))};
 $('#thisMonth').onclick=function(){goMonth(today().slice(0,7))};
 document.addEventListener('click',function(ev){
   var b=ev.target.closest&&ev.target.closest('[data-open]');if(!b)return;S.day=b.dataset.open;setTab('day');window.scrollTo(0,0);
+});
+
+/* ---------- profile ---------- */
+function setAvatar(el,src,name){
+  el.textContent='';
+  if(src&&src.indexOf('data:image/')===0){var im=new Image();im.alt='';im.src=src;el.appendChild(im)}
+  else el.textContent=((name||'?').trim().charAt(0)||'?').toUpperCase();
+}
+function renderHeader(){
+  $('#whoName').textContent=S.user.name;setAvatar($('#hdrAvatar'),S.profile.avatar,S.user.name);
+}
+function renderProfile(){
+  var p=S.profile;S.draftAvatar=p.avatar||'';
+  $('#pName').value=p.name||S.user.name||'';$('#pEmail').value=S.user.email;
+  $('#pPhone').value=p.phone||'';$('#pWork').value=p.work||'';$('#pAddr').value=p.address||'';$('#pAbout').value=p.about||'';
+  setAvatar($('#pAvatar'),S.draftAvatar,$('#pName').value);
+  var n=S.entries.length;
+  $('#pStats').textContent=n?('Records saved: '+n+(n===1?' entry':' entries')+', first one on '+S.entries.map(function(e){return e.date}).sort()[0]+'.'):'No records saved yet.';
+}
+function resizePhoto(file){
+  return new Promise(function(res,rej){
+    if(file.size>15*1024*1024)return rej(new Error('That picture is too large. Choose one under 15 MB.'));
+    var fr=new FileReader();
+    fr.onerror=function(){rej(new Error('Could not read that file.'))};
+    fr.onload=function(){var im=new Image();
+      im.onerror=function(){rej(new Error('That file is not a picture.'))};
+      im.onload=function(){var n=256,c=document.createElement('canvas');c.width=c.height=n;var m=Math.min(im.width,im.height);
+        c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,n,n);res(c.toDataURL('image/jpeg',0.85))};
+      im.src=fr.result};
+    fr.readAsDataURL(file);
+  });
+}
+$('#whoBtn').onclick=function(){setTab('profile');window.scrollTo(0,0)};
+$('#pPick').onclick=function(){$('#pFile').click()};
+$('#pFile').onchange=function(){
+  var f=this.files&&this.files[0];if(!f)return;var inp=this;
+  resizePhoto(f).then(function(d){S.draftAvatar=d;setAvatar($('#pAvatar'),d,$('#pName').value)})
+   .catch(function(e){toast(e.message)}).then(function(){inp.value=''});
+};
+$('#pClear').onclick=function(){S.draftAvatar='';setAvatar($('#pAvatar'),'',$('#pName').value)};
+$('#fProfile').addEventListener('submit',function(ev){
+  ev.preventDefault();
+  var p={name:$('#pName').value.trim(),phone:$('#pPhone').value.trim(),work:$('#pWork').value.trim(),address:$('#pAddr').value.trim(),about:$('#pAbout').value.trim(),avatar:S.draftAvatar};
+  if(!p.name){toast('Write your name.');return}
+  store.saveProfile(S.user,p).then(function(){S.profile=p;S.user.name=p.name;renderHeader();toast('Profile saved.')})
+   .catch(function(e){toast('Could not save the profile: '+((e&&e.message)||'try again'))});
 });
 
 /* ---------- PDF ---------- */
