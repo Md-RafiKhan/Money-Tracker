@@ -405,6 +405,10 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTime
 function sum(list,kind){return list.filter(function(e){return e.kind===kind}).reduce(function(a,e){return a+e.amount},0)}
 function wSum(list,kind){return list.filter(function(e){return e.kind===kind}).reduce(function(a,e){return a+e.amount},0)}
 function wBalance(upTo){var l=upTo?S.wallet.filter(function(e){return e.date<=upTo}):S.wallet;return wSum(l,'deposit')-wSum(l,'withdraw')}
+function leftUpTo(date){
+  var l=S.entries.filter(function(e){return e.date<=date}),w=S.wallet.filter(function(e){return e.date<=date});
+  return sum(l,'income')-sum(l,'expense')-wSum(w,'deposit')+wSum(w,'withdraw');
+}
 function onDay(d){return S.entries.filter(function(e){return e.date===d})}
 function inMonth(m){return S.entries.filter(function(e){return e.date.slice(0,7)===m})}
 function shiftDay(s,n){var d=parse(s);d.setDate(d.getDate()+n);return ymd(d)}
@@ -471,9 +475,12 @@ function renderDay(){
   var e=sum(list,'income'),s=sum(list,'expense');
   $('#tEarn').textContent=money(e);$('#tSpend').textContent=money(s);
   $('#tSpendLbl').textContent=isToday?'Spent today':'Spent';
-  var wl=S.wallet.filter(function(x){return x.date===d}),wd=wSum(wl,'deposit'),ww=wSum(wl,'withdraw'),left=e-s-wd+ww;
+  var wl=S.wallet.filter(function(x){return x.date===d}),wd=wSum(wl,'deposit'),ww=wSum(wl,'withdraw'),carry=leftUpTo(shiftDay(d,-1)),left=carry+e-s-wd+ww;
   $('#tLeft').innerHTML=leftHtml(left);
-  $('#dayWallet').textContent=(wd||ww)?('Wallet: put in '+money(wd)+(ww?', taken out '+money(ww):'')+'.'):'';
+  var notes=[];
+  if(carry)notes.push('Brought forward from before: '+(carry<0?'-':'')+money(Math.abs(carry))+'.');
+  if(wd||ww)notes.push('Wallet: put in '+money(wd)+(ww?', taken out '+money(ww):'')+'.');
+  $('#dayWallet').textContent=notes.join(' ');
   var tw=$('#toWallet');tw.hidden=!(left>0);tw.textContent='Put '+money(left)+' in wallet';tw.dataset.amt=left;
   list=list.slice().reverse();
   $('#dayList').innerHTML=list.length?list.map(function(x){return entryRow(x)}).join(''):'<li><p class="empty">Nothing written for this day yet. Add an earning or an expense above.</p></li>';
@@ -548,13 +555,13 @@ function monthData(m){
   var itemList=Object.keys(items).map(function(k){return items[k]}).sort(function(a,b){return b.total-a.total});
   var wl=S.wallet.filter(function(x){return x.date.slice(0,7)===m});
   return {list:list,days:days,dayKeys:dayKeys,items:itemList,earn:sum(list,'income'),spend:sum(list,'expense'),
-    wl:wl,wdep:wSum(wl,'deposit'),wwd:wSum(wl,'withdraw'),wbal:wBalance(m+'-31')};
+    wl:wl,wdep:wSum(wl,'deposit'),wwd:wSum(wl,'withdraw'),wbal:wBalance(m+'-31'),carry:leftUpTo(shiftDay(m+'-01',-1)),leftEnd:leftUpTo(m+'-31')};
 }
 function renderMonth(){
   var m=S.month,D=monthData(m);
   $('#monthInput').value=m;$('#monthTitle').textContent=monthName(m);
-  $('#mEarn').textContent=money(D.earn);$('#mSpend').textContent=money(D.spend);$('#mLeft').innerHTML=leftHtml(D.earn-D.spend-D.wdep+D.wwd);
-  $('#monthWallet').textContent='Wallet this month: put in '+money(D.wdep)+', taken out '+money(D.wwd)+'. Wallet balance at the end of the month: '+money(D.wbal)+'.';
+  $('#mEarn').textContent=money(D.earn);$('#mSpend').textContent=money(D.spend);$('#mLeft').innerHTML=leftHtml(D.leftEnd);
+  $('#monthWallet').textContent=(D.carry?'Brought forward from earlier months: '+(D.carry<0?'-':'')+money(Math.abs(D.carry))+'. ':'')+'Wallet this month: put in '+money(D.wdep)+', taken out '+money(D.wwd)+'. Wallet balance at the end of the month: '+money(D.wbal)+'.';
   $('#dayTable').innerHTML=D.dayKeys.length?D.dayKeys.map(function(k){var x=D.days[k];
     return '<tr><td><button type="button" class="linkbtn" data-open="'+k+'">'+parse(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'</button></td>'
     +'<td class="r num earn">'+(x.e?fmt(x.e):'')+'</td><td class="r num spend">'+(x.s?fmt(x.s):'')+'</td><td class="r num">'+fmt(x.e-x.s)+'</td></tr>'}).join('')
@@ -621,6 +628,7 @@ $('#fProfile').addEventListener('submit',function(ev){
 
 /* ---------- PDF ---------- */
 function pdfMoney(n){return 'Tk '+fmt(n)}
+function pdfSigned(n){return (n<0?'-':'')+pdfMoney(Math.abs(n))}
 $('#pdfBtn').onclick=function(){
   if(!window.jspdf){toast('The PDF tool did not load. Check your internet connection and try again.');return}
   try{
@@ -633,7 +641,7 @@ $('#pdfBtn').onclick=function(){
     doc.text(S.user.name+' ('+S.user.email+')',L,y);y+=5;
     doc.text('Created '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),L,y);doc.setTextColor(0);y+=4;
     head('Summary');
-    [['Total earned',pdfMoney(D.earn)],['Total spent',pdfMoney(D.spend)],['Put in wallet',pdfMoney(D.wdep)],['Taken out of wallet',pdfMoney(D.wwd)],['Left in hand',(D.earn-D.spend-D.wdep+D.wwd<0?'-':'')+pdfMoney(Math.abs(D.earn-D.spend-D.wdep+D.wwd))],['Wallet balance at month end',pdfMoney(D.wbal)]].forEach(function(r){
+    [['Brought forward',pdfSigned(D.carry)],['Total earned',pdfMoney(D.earn)],['Total spent',pdfMoney(D.spend)],['Put in wallet',pdfMoney(D.wdep)],['Taken out of wallet',pdfMoney(D.wwd)],['Left in hand at month end',pdfSigned(D.leftEnd)],['Wallet balance at month end',pdfMoney(D.wbal)]].forEach(function(r){
       doc.text(r[0],L,y);doc.text(r[1],R,y,{align:'right'});y+=6});
     head('Spent on');
     if(!D.items.length){doc.text('No expenses this month.',L,y);y+=6}
