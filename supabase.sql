@@ -37,3 +37,22 @@ create policy "read own profile"   on public.profiles for select using (auth.uid
 create policy "insert own profile" on public.profiles for insert with check (auth.uid() = user_id);
 create policy "update own profile" on public.profiles for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 grant select, insert, update on public.profiles to authenticated;
+
+-- Wallet (money put aside from daily pocket money)
+create table if not exists public.wallet_tx (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  kind       text not null check (kind in ('deposit','withdraw')),
+  amount     numeric(12,2) not null check (amount > 0),
+  item       text not null default '',
+  date       date not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists wallet_tx_user_date on public.wallet_tx (user_id, date);
+alter table public.wallet_tx enable row level security;
+create policy "read own wallet"   on public.wallet_tx for select using (auth.uid() = user_id);
+create policy "insert own wallet" on public.wallet_tx for insert with check (auth.uid() = user_id);
+create policy "update own wallet" on public.wallet_tx for update using (auth.uid() = user_id);
+create policy "delete own wallet" on public.wallet_tx for delete using (auth.uid() = user_id);
+grant select, insert, update, delete on public.wallet_tx to authenticated;
+notify pgrst, 'reload schema';

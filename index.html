@@ -119,6 +119,7 @@ th.r,td.r{text-align:right}
 .avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:600;font-size:14px;overflow:hidden;flex:none}
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .avatar.big{width:96px;height:96px;font-size:34px}
+.acc{color:var(--accent)}
 .whobtn{display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:2px 8px 2px 2px;border-radius:99px;cursor:pointer;color:var(--ink);min-width:0}
 .whobtn:hover{background:var(--bg)}
 .profhead{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
@@ -172,6 +173,7 @@ input[readonly]{color:var(--muted)}
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="day" aria-selected="true">Day</button>
       <button type="button" role="tab" data-tab="month" aria-selected="false">Month</button>
+      <button type="button" role="tab" data-tab="wallet" aria-selected="false">Wallet</button>
     </nav>
     <div class="who"><button type="button" id="whoBtn" class="whobtn" aria-label="Open my profile"><span class="avatar" id="hdrAvatar"></span><span id="whoName"></span></button><button type="button" id="logout" class="btn ghost">Sign out</button></div>
   </div></header>
@@ -188,8 +190,9 @@ input[readonly]{color:var(--muted)}
       <div class="tiles">
         <div class="tile"><span class="lbl">Earned</span><b id="tEarn" class="earn"></b></div>
         <div class="tile"><span class="lbl" id="tSpendLbl">Spent</span><b id="tSpend" class="spend"></b></div>
-        <div class="tile"><span class="lbl">Left</span><b id="tLeft"></b></div>
+        <div class="tile"><span class="lbl">Left in hand</span><b id="tLeft"></b></div>
       </div>
+      <div class="daybar"><span class="fine" id="dayWallet"></span><button type="button" id="toWallet" class="btn" hidden></button></div>
       <div class="forms">
         <form id="fEarn" class="panel e">
           <h3>Add earning</h3>
@@ -226,8 +229,9 @@ input[readonly]{color:var(--muted)}
       <div class="tiles">
         <div class="tile"><span class="lbl">Total earned</span><b id="mEarn" class="earn"></b></div>
         <div class="tile"><span class="lbl">Total spent</span><b id="mSpend" class="spend"></b></div>
-        <div class="tile"><span class="lbl">Saved</span><b id="mLeft"></b></div>
+        <div class="tile"><span class="lbl">Left in hand</span><b id="mLeft"></b></div>
       </div>
+      <p class="fine" id="monthWallet"></p>
       <div class="cols">
         <div class="panel"><h3>Day by day</h3>
           <div class="tablewrap"><table><thead><tr><th>Date</th><th class="r">Earned</th><th class="r">Spent</th><th class="r">Left</th></tr></thead><tbody id="dayTable"></tbody></table></div>
@@ -235,6 +239,36 @@ input[readonly]{color:var(--muted)}
         <div class="panel"><h3>Where the money went</h3><ul id="byItem" class="bars"></ul></div>
       </div>
     </section>
+    <section id="vWallet" class="wrap" style="padding-top:0" hidden>
+      <h2>My wallet</h2>
+      <div class="tiles">
+        <div class="tile"><span class="lbl">Wallet balance</span><b id="wBal" class="acc"></b></div>
+        <div class="tile"><span class="lbl" id="wInLbl">Put in this month</span><b id="wIn" class="earn"></b></div>
+        <div class="tile"><span class="lbl" id="wOutLbl">Taken out this month</span><b id="wOut" class="spend"></b></div>
+      </div>
+      <div class="forms">
+        <form id="fDep" class="panel e">
+          <h3>Put money in</h3>
+          <div class="row2">
+            <label>Amount (৳)<input id="dAmt" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+            <label>Date<input id="dDate" type="date" required></label>
+          </div>
+          <label>Note (optional)<input id="dNote" type="text" maxlength="80" placeholder="From today's pocket money"></label>
+          <button class="btn primary" type="submit">Put in wallet</button>
+        </form>
+        <form id="fWd" class="panel s">
+          <h3>Take money out</h3>
+          <div class="row2">
+            <label>Amount (৳)<input id="xAmt" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+            <label>Date<input id="xDate" type="date" required></label>
+          </div>
+          <label>Note (optional)<input id="xNote" type="text" maxlength="80" placeholder="Why you took it out"></label>
+          <button class="btn primary" type="submit">Take out</button>
+        </form>
+      </div>
+      <div class="panel"><h3>Wallet history</h3><ul id="wList" class="list"></ul></div>
+    </section>
+
     <section id="vProfile" class="wrap" style="padding-top:0" hidden>
       <h2>My profile</h2>
       <div class="panel">
@@ -315,6 +349,9 @@ var Local = {
   signOut:function(){lsSet('mt.session',null);return Promise.resolve()},
   getProfile:function(u){return Promise.resolve(lsGet('mt.profile.'+u.email)||{})},
   saveProfile:function(u,p){lsSet('mt.profile.'+u.email,p);var us=lsGet('mt.users')||{};if(us[u.email]){us[u.email].name=p.name;lsSet('mt.users',us)}lsSet('mt.session',{email:u.email,name:p.name});return Promise.resolve()},
+  wAll:function(u){return Promise.resolve(lsGet('mt.wallet.'+u.email)||[])},
+  wAdd:function(u,e){var a=lsGet('mt.wallet.'+u.email)||[];e.id=uid();a.push(e);lsSet('mt.wallet.'+u.email,a);return Promise.resolve(e)},
+  wRemove:function(u,id){lsSet('mt.wallet.'+u.email,(lsGet('mt.wallet.'+u.email)||[]).filter(function(x){return x.id!==id}));return Promise.resolve()},
   all:function(u){return Promise.resolve(lsGet('mt.data.'+u.email)||[])},
   add:function(u,e){var a=lsGet('mt.data.'+u.email)||[];e.id=uid();a.push(e);lsSet('mt.data.'+u.email,a);return Promise.resolve(e)},
   remove:function(u,id){var a=(lsGet('mt.data.'+u.email)||[]).filter(function(x){return x.id!==id});lsSet('mt.data.'+u.email,a);return Promise.resolve()}
@@ -346,6 +383,11 @@ var Remote = {
   signIn:function(email,pw){var self=this;
     return sb.auth.signInWithPassword({email:email.trim(),password:pw}).then(function(r){if(r.error)throw r.error;return self.userOf(r.data.user)})},
   signOut:function(){return sb.auth.signOut()},
+  wAll:function(){return sb.from('wallet_tx').select('id,kind,amount,item,date').order('date',{ascending:true}).limit(20000).then(function(r){
+    if(r.error)throw r.error;return r.data.map(function(x){x.amount=Number(x.amount);return x})})},
+  wAdd:function(u,e){return sb.from('wallet_tx').insert({kind:e.kind,amount:e.amount,item:e.item,date:e.date}).select().single().then(function(r){
+    if(r.error)throw r.error;r.data.amount=Number(r.data.amount);return r.data})},
+  wRemove:function(u,id){return sb.from('wallet_tx').delete().eq('id',id).then(function(r){if(r.error)throw r.error})},
   getProfile:function(){return sb.from('profiles').select('name,phone,work,address,about,avatar').maybeSingle().then(function(r){if(r.error)throw r.error;return r.data||{}})},
   saveProfile:function(u,p){return sb.from('profiles').upsert({user_id:u.id,name:p.name,phone:p.phone,work:p.work,address:p.address,about:p.about,avatar:p.avatar||null,updated_at:new Date().toISOString()}).then(function(r){if(r.error)throw r.error})},
   all:function(){return sb.from('entries').select('id,kind,amount,item,date').order('date',{ascending:true}).limit(20000).then(function(r){
@@ -356,11 +398,13 @@ var Remote = {
 };
 
 var store = (CFG.supabaseUrl && CFG.supabaseKey) ? Remote : Local;
-var S = {user:null,profile:{},draftAvatar:'',entries:[],tab:'day',day:today(),month:today().slice(0,7),authMode:'in'};
+var S = {user:null,wallet:[],wPre:null,profile:{},draftAvatar:'',entries:[],tab:'day',day:today(),month:today().slice(0,7),authMode:'in'};
 
 /* ---------- helpers ---------- */
 function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){t.hidden=true},3500)}
 function sum(list,kind){return list.filter(function(e){return e.kind===kind}).reduce(function(a,e){return a+e.amount},0)}
+function wSum(list,kind){return list.filter(function(e){return e.kind===kind}).reduce(function(a,e){return a+e.amount},0)}
+function wBalance(upTo){var l=upTo?S.wallet.filter(function(e){return e.date<=upTo}):S.wallet;return wSum(l,'deposit')-wSum(l,'withdraw')}
 function onDay(d){return S.entries.filter(function(e){return e.date===d})}
 function inMonth(m){return S.entries.filter(function(e){return e.date.slice(0,7)===m})}
 function shiftDay(s,n){var d=parse(s);d.setDate(d.getDate()+n);return ymd(d)}
@@ -394,8 +438,8 @@ $('#authForm').addEventListener('submit',function(ev){
 $('#logout').onclick=function(){store.signOut().then(function(){S.user=null;S.entries=[];showAuth()})};
 
 function enter(){
-  return Promise.all([store.all(S.user),store.getProfile(S.user).catch(function(){return {}})]).then(function(r){
-    S.entries=r[0];S.profile=r[1]||{};S.day=today();S.month=today().slice(0,7);
+  return Promise.all([store.all(S.user),store.getProfile(S.user).catch(function(){return {}}),store.wAll(S.user).catch(function(){return []})]).then(function(r){
+    S.entries=r[0];S.profile=r[1]||{};S.wallet=r[2]||[];S.day=today();S.month=today().slice(0,7);
     if(S.profile.name)S.user.name=S.profile.name;
     $('#auth').hidden=true;$('#app').hidden=false;
     renderHeader();setTab('day');
@@ -406,8 +450,8 @@ function enter(){
 function setTab(t){
   S.tab=t;
   document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',String(b.dataset.tab===t))});
-  $('#vDay').hidden=t!=='day';$('#vMonth').hidden=t!=='month';$('#vProfile').hidden=t!=='profile';
-  if(t==='day')renderDay();else if(t==='month')renderMonth();else renderProfile();
+  $('#vDay').hidden=t!=='day';$('#vMonth').hidden=t!=='month';$('#vProfile').hidden=t!=='profile';$('#vWallet').hidden=t!=='wallet';
+  if(t==='day')renderDay();else if(t==='month')renderMonth();else if(t==='wallet')renderWallet();else renderProfile();
 }
 document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){setTab(b.dataset.tab)}});
 
@@ -427,7 +471,10 @@ function renderDay(){
   var e=sum(list,'income'),s=sum(list,'expense');
   $('#tEarn').textContent=money(e);$('#tSpend').textContent=money(s);
   $('#tSpendLbl').textContent=isToday?'Spent today':'Spent';
-  $('#tLeft').innerHTML=leftHtml(e-s);
+  var wl=S.wallet.filter(function(x){return x.date===d}),wd=wSum(wl,'deposit'),ww=wSum(wl,'withdraw'),left=e-s-wd+ww;
+  $('#tLeft').innerHTML=leftHtml(left);
+  $('#dayWallet').textContent=(wd||ww)?('Wallet: put in '+money(wd)+(ww?', taken out '+money(ww):'')+'.'):'';
+  var tw=$('#toWallet');tw.hidden=!(left>0);tw.textContent='Put '+money(left)+' in wallet';tw.dataset.amt=left;
   list=list.slice().reverse();
   $('#dayList').innerHTML=list.length?list.map(function(x){return entryRow(x)}).join(''):'<li><p class="empty">Nothing written for this day yet. Add an earning or an expense above.</p></li>';
 }
@@ -451,13 +498,43 @@ $('#fEarn').addEventListener('submit',function(ev){ev.preventDefault();save('inc
 $('#fSpend').addEventListener('submit',function(ev){ev.preventDefault();save('expense',$('#sAmt').value,$('#sItem').value,$('#sDate').value,this)});
 
 document.addEventListener('click',function(ev){
-  var b=ev.target.closest&&ev.target.closest('[data-del]');if(!b)return;
+  var b=ev.target.closest&&ev.target.closest('[data-del],[data-wdel]');if(!b)return;
   if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Sure?';b.classList.add('danger');b.classList.remove('ghost');
     setTimeout(function(){if(b.isConnected){b.dataset.armed='';b.textContent='Delete';b.classList.remove('danger');b.classList.add('ghost')}},3000);return}
+  if(b.dataset.wdel){var wid=b.dataset.wdel;
+    store.wRemove(S.user,wid).then(function(){S.wallet=S.wallet.filter(function(x){return x.id!==wid});renderWallet();toast('Wallet entry deleted.')})
+     .catch(function(e){toast('Could not delete: '+((e&&e.message)||'try again'))});return}
   var id=b.dataset.del;
   store.remove(S.user,id).then(function(){S.entries=S.entries.filter(function(x){return x.id!==id});S.tab==='day'?renderDay():renderMonth();toast('Entry deleted.')})
    .catch(function(e){toast('Could not delete: '+((e&&e.message)||'try again'))});
 });
+
+/* ---------- wallet ---------- */
+function renderWallet(){
+  var m=today().slice(0,7),ml=S.wallet.filter(function(x){return x.date.slice(0,7)===m});
+  $('#wBal').textContent=money(wBalance());$('#wIn').textContent=money(wSum(ml,'deposit'));$('#wOut').textContent=money(wSum(ml,'withdraw'));
+  if(S.wPre){$('#dAmt').value=S.wPre.amt;$('#dDate').value=S.wPre.date;S.wPre=null}
+  if(!$('#dDate').value)$('#dDate').value=today();
+  if(!$('#xDate').value)$('#xDate').value=today();
+  var list=S.wallet.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0});
+  $('#wList').innerHTML=list.length?list.map(function(e){var inn=e.kind==='deposit';
+    return '<li><span class="chip '+(inn?'e':'s')+'">'+(inn?'In':'Out')+'</span><span class="what">'+esc(e.item||(inn?'Put in wallet':'Taken out'))+' <span class="fine">'+esc(e.date)+'</span></span>'
+    +'<span class="amt '+(inn?'earn':'spend')+'">'+(inn?'+':'-')+money(e.amount)+'</span>'
+    +'<button type="button" class="btn ghost" data-wdel="'+esc(e.id)+'" aria-label="Delete this wallet entry">Delete</button></li>'}).join('')
+    :'<li><p class="empty">Your wallet is empty. Put in some of today\'s pocket money above.</p></li>';
+}
+function wSave(kind,amt,note,date,form){
+  var a=Math.round(parseFloat(amt)*100)/100;
+  if(!(a>0)){toast('Enter an amount greater than zero.');return}
+  if(!date){toast('Choose a date.');return}
+  if(kind==='withdraw'&&a>wBalance()+0.001){toast('Your wallet has only '+money(wBalance())+'.');return}
+  store.wAdd(S.user,{kind:kind,amount:a,item:note.trim(),date:date}).then(function(row){
+    S.wallet.push(row);form.reset();renderWallet();toast(kind==='deposit'?'Put in your wallet.':'Taken out of your wallet.')
+  }).catch(function(e){toast('Could not save: '+((e&&e.message)||'try again'))});
+}
+$('#fDep').addEventListener('submit',function(ev){ev.preventDefault();wSave('deposit',$('#dAmt').value,$('#dNote').value,$('#dDate').value,this)});
+$('#fWd').addEventListener('submit',function(ev){ev.preventDefault();wSave('withdraw',$('#xAmt').value,$('#xNote').value,$('#xDate').value,this)});
+$('#toWallet').onclick=function(){S.wPre={amt:Math.round(parseFloat(this.dataset.amt)*100)/100,date:S.day};setTab('wallet');window.scrollTo(0,0)};
 
 /* ---------- month view ---------- */
 function monthData(m){
@@ -469,12 +546,15 @@ function monthData(m){
   });
   var dayKeys=Object.keys(days).sort();
   var itemList=Object.keys(items).map(function(k){return items[k]}).sort(function(a,b){return b.total-a.total});
-  return {list:list,days:days,dayKeys:dayKeys,items:itemList,earn:sum(list,'income'),spend:sum(list,'expense')};
+  var wl=S.wallet.filter(function(x){return x.date.slice(0,7)===m});
+  return {list:list,days:days,dayKeys:dayKeys,items:itemList,earn:sum(list,'income'),spend:sum(list,'expense'),
+    wl:wl,wdep:wSum(wl,'deposit'),wwd:wSum(wl,'withdraw'),wbal:wBalance(m+'-31')};
 }
 function renderMonth(){
   var m=S.month,D=monthData(m);
   $('#monthInput').value=m;$('#monthTitle').textContent=monthName(m);
-  $('#mEarn').textContent=money(D.earn);$('#mSpend').textContent=money(D.spend);$('#mLeft').innerHTML=leftHtml(D.earn-D.spend);
+  $('#mEarn').textContent=money(D.earn);$('#mSpend').textContent=money(D.spend);$('#mLeft').innerHTML=leftHtml(D.earn-D.spend-D.wdep+D.wwd);
+  $('#monthWallet').textContent='Wallet this month: put in '+money(D.wdep)+', taken out '+money(D.wwd)+'. Wallet balance at the end of the month: '+money(D.wbal)+'.';
   $('#dayTable').innerHTML=D.dayKeys.length?D.dayKeys.map(function(k){var x=D.days[k];
     return '<tr><td><button type="button" class="linkbtn" data-open="'+k+'">'+parse(k).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'</button></td>'
     +'<td class="r num earn">'+(x.e?fmt(x.e):'')+'</td><td class="r num spend">'+(x.s?fmt(x.s):'')+'</td><td class="r num">'+fmt(x.e-x.s)+'</td></tr>'}).join('')
@@ -553,7 +633,7 @@ $('#pdfBtn').onclick=function(){
     doc.text(S.user.name+' ('+S.user.email+')',L,y);y+=5;
     doc.text('Created '+new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),L,y);doc.setTextColor(0);y+=4;
     head('Summary');
-    [['Total earned',pdfMoney(D.earn)],['Total spent',pdfMoney(D.spend)],['Left',(D.earn-D.spend<0?'-':'')+pdfMoney(Math.abs(D.earn-D.spend))]].forEach(function(r){
+    [['Total earned',pdfMoney(D.earn)],['Total spent',pdfMoney(D.spend)],['Put in wallet',pdfMoney(D.wdep)],['Taken out of wallet',pdfMoney(D.wwd)],['Left in hand',(D.earn-D.spend-D.wdep+D.wwd<0?'-':'')+pdfMoney(Math.abs(D.earn-D.spend-D.wdep+D.wwd))],['Wallet balance at month end',pdfMoney(D.wbal)]].forEach(function(r){
       doc.text(r[0],L,y);doc.text(r[1],R,y,{align:'right'});y+=6});
     head('Spent on');
     if(!D.items.length){doc.text('No expenses this month.',L,y);y+=6}
@@ -568,6 +648,11 @@ $('#pdfBtn').onclick=function(){
       doc.text(e.date,L,y);doc.text(e.kind==='income'?'Earned':'Spent',42,y);
       doc.text((e.item||(e.kind==='income'?'Earning':'Expense')).slice(0,55),65,y);
       doc.text((e.kind==='income'?'+':'-')+fmt(e.amount),R,y,{align:'right'});y+=6});
+    head('Wallet');
+    if(!D.wl.length){doc.text('No wallet activity this month.',L,y);y+=6}
+    D.wl.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0}).forEach(function(e){room(6);
+      doc.text(e.date,L,y);doc.text(e.kind==='deposit'?'Put in':'Taken out',42,y);doc.text((e.item||'').slice(0,55),65,y);
+      doc.text((e.kind==='deposit'?'+':'-')+fmt(e.amount),R,y,{align:'right'});y+=6});
     var n=doc.getNumberOfPages();for(var p=1;p<=n;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(120);doc.text('Page '+p+' of '+n,R,291,{align:'right'})}
     doc.save('money-report-'+m+'.pdf');toast('PDF saved: money-report-'+m+'.pdf');
   }catch(e){toast('Could not make the PDF: '+((e&&e.message)||'try again'))}
